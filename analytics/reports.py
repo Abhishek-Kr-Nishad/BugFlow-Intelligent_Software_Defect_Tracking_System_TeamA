@@ -4,26 +4,56 @@ import io
 
 
 def generate_defect_report(metrics):
-    """Generate a readable defect analytics report."""
+    """Generate a comprehensive BugFlow defect analytics report."""
 
-    report = f"""
-====================================
-       BUGFLOW ANALYTICS REPORT
-====================================
-
-Total Defects      : {metrics.get("total_defects", 0)}
-Open Defects       : {metrics.get("open_defects", 0)}
-In Progress        : {metrics.get("in_progress_defects", 0)}
-Resolved Defects   : {metrics.get("resolved_defects", 0)}
-Closed Defects     : {metrics.get("closed_defects", 0)}
-Resolution Rate    : {metrics.get("resolution_rate", 0)}%
-
-------------------------------------
-DEFECTS BY SEVERITY
-------------------------------------
-"""
+    total_defects = metrics.get("total_defects", 0)
+    open_defects = metrics.get("open_defects", 0)
+    in_progress = metrics.get("in_progress_defects", 0)
+    resolved_defects = metrics.get("resolved_defects", 0)
+    closed_defects = metrics.get("closed_defects", 0)
+    resolution_rate = metrics.get("resolution_rate", 0)
 
     severity_counts = metrics.get("severity_counts", {})
+    priority_counts = metrics.get("priority_counts", {})
+
+    average_fix_time = metrics.get("average_fix_time_days")
+    resolution_samples = metrics.get("resolution_time_sample_count", 0)
+    average_hours = metrics.get("average_resolution_hours")
+
+    report = f"""
+================================================
+             BUGFLOW ANALYTICS REPORT
+================================================
+
+DEFECT SUMMARY
+------------------------------------------------
+Total Defects       : {total_defects}
+Open Defects        : {open_defects}
+In Progress         : {in_progress}
+Resolved Defects    : {resolved_defects}
+Closed Defects      : {closed_defects}
+Resolution Rate     : {resolution_rate}%
+Bug Fix Rate        : {metrics.get("bug_fix_rate", resolution_rate)}%
+
+PRODUCTIVITY ANALYTICS
+------------------------------------------------
+"""
+
+    if average_fix_time is not None:
+        report += f"Average Fix Time    : {average_fix_time} days\n"
+        report += f"Resolution Samples  : {resolution_samples}\n"
+    else:
+        report += "Average Fix Time    : Data unavailable\n"
+
+    if average_hours is not None:
+        report += f"Average Resolution Hours: {average_hours}\n"
+    else:
+        report += "Average Resolution Hours: Not available\n"
+
+    report += """
+DEFECTS BY SEVERITY
+------------------------------------------------
+"""
 
     if severity_counts:
         for severity, count in severity_counts.items():
@@ -32,12 +62,9 @@ DEFECTS BY SEVERITY
         report += "No severity data available.\n"
 
     report += """
-------------------------------------
 DEFECTS BY PRIORITY
-------------------------------------
+------------------------------------------------
 """
-
-    priority_counts = metrics.get("priority_counts", {})
 
     if priority_counts:
         for priority, count in priority_counts.items():
@@ -45,15 +72,18 @@ DEFECTS BY PRIORITY
     else:
         report += "No priority data available.\n"
 
-    average = metrics.get("average_resolution_hours")
+    report += f"""
+------------------------------------------------
+REPORT SUMMARY
+------------------------------------------------
+Total Issues Tracked : {total_defects}
+Successfully Fixed  : {resolved_defects + closed_defects}
+Currently Open      : {open_defects}
 
-    report += (
-        f"\nAverage Resolution Hours: {average}\n"
-        if average is not None
-        else "\nAverage Resolution Hours: Not available\n"
-    )
-
-    report += "===================================="
+================================================
+              END OF BUGFLOW REPORT
+================================================
+"""
 
     return report
 
@@ -88,13 +118,10 @@ def generate_csv_report(defects):
         resolution = _value(defect, "resolution")
         resolved_at = (
             _value(resolution, "resolved_at")
-            if resolution is not None
-            else None
+            if resolution is not None else None
         )
 
-        resolved_at = (
-            resolved_at or _value(defect, "resolved_at")
-        )
+        resolved_at = resolved_at or _value(defect, "resolved_at")
 
         status = str(_value(defect, "status", "")).lower()
 
