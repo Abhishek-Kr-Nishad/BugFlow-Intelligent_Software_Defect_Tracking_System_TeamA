@@ -16,8 +16,7 @@ import {
   logout as clearAuth,
 } from "../services/api";
 
-const AuthContext = createContext(null);
-
+export const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => getUser());
   const [loading, setLoading] = useState(true);
@@ -76,12 +75,3 @@ export function AuthProvider({ children }) {
   );
 }
 
-export function useAuth() {
-  const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error("useAuth must be used inside AuthProvider");
-  }
-
-  return context;
-}
