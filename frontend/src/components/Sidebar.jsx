@@ -1,104 +1,125 @@
-
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, Link, useNavigate } from "react-router-dom";
+import {
+  Bug,
+  FolderKanban,
+  LayoutDashboard,
+  ListTodo,
+  LogOut,
+  Package,
+  Plus,
+  Timer,
+  X,
+} from "lucide-react";
+import { useAuth } from "../context/useAuth";
 import "./Sidebar.css";
 
-function Sidebar() {
-  const navigate = useNavigate();
+const ROLE_LABELS = {
+  admin: "Admin",
+  project_manager: "Project Manager",
+  developer: "Developer",
+  tester: "User / Tester",
+};
 
-  const role = sessionStorage.getItem("bugflow_role") || "Developer";
+const NAV_ITEMS = [
+  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/issues", label: "Issues & Board", icon: ListTodo },
+  { to: "/sprints", label: "Sprints", icon: Timer },
+  { to: "/releases", label: "Releases", icon: Package },
+  { to: "/projects", label: "Projects & Team", icon: FolderKanban },
+];
+
+function Sidebar({ isOpen, onClose }) {
+  const navigate = useNavigate();
+  const { user, role, logout } = useAuth();
+
+  const userName = user?.name || "User";
+  const roleLabel = ROLE_LABELS[role] || role || "Member";
 
   const handleLogout = () => {
-    sessionStorage.removeItem("bugflow_role");
+    logout();
+    onClose?.();
     navigate("/login");
   };
 
   return (
-    <aside className="dashboard-sidebar">
-      {/* Brand */}
-      <div className="sidebar-brand">
-        <span className="brand-symbol">🐞</span>
-        <span>BugFlow</span>
-      </div>
-
-      {/* Menu heading */}
-      <p className="sidebar-label">WORKSPACE</p>
-
-      {/* Navigation */}
-      <nav className="dashboard-navigation">
-        <NavLink
-          to="/dashboard"
-          className={({ isActive }) =>
-            isActive ? "sidebar-link active" : "sidebar-link"
-          }
-        >
-          <span>⌂</span>
-          Dashboard
-        </NavLink>
-
-        <NavLink
-          to="/issues"
-          className={({ isActive }) =>
-            isActive ? "sidebar-link active" : "sidebar-link"
-          }
-        >
-          <span>▤</span>
-          Issues
-        </NavLink>
-
-        <NavLink
-          to="/create-issue"
-          className={({ isActive }) =>
-            isActive ? "sidebar-link active" : "sidebar-link"
-          }
-        >
-          <span>＋</span>
-          Create Issue
-        </NavLink>
-
-        <NavLink
-          to="/sprints"
-          className={({ isActive }) =>
-            isActive ? "sidebar-link active" : "sidebar-link"
-          }
-        >
-          <span>◷</span>
-          Sprints
-        </NavLink>
-
-        <NavLink
-          to="/releases"
-          className={({ isActive }) =>
-            isActive ? "sidebar-link active" : "sidebar-link"
-          }
-        >
-          <span>◇</span>
-          Releases
-        </NavLink>
-      </nav>
-
-      {/* Bottom user section */}
-      <div className="sidebar-bottom">
-        <div className="sidebar-user">
-          <div className="user-avatar">
-            {role.charAt(0).toUpperCase()}
-          </div>
-
-          <div>
-            <strong>Developer User</strong>
-            <span>{role}</span>
-          </div>
+    <>
+      {isOpen && (
+        <div
+          className="bf-sidebar-backdrop"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+      <aside className={`bf-sidebar ${isOpen ? "open" : ""}`}>
+        <div className="bf-sidebar-top">
+          <Link to="/dashboard" className="bf-brand" onClick={onClose}>
+            <span className="bf-brand-mark">
+              <Bug size={18} strokeWidth={2.4} />
+            </span>
+            <span className="bf-brand-text">BugFlow</span>
+          </Link>
+          <button
+            type="button"
+            className="bf-sidebar-close"
+            onClick={onClose}
+            aria-label="Close navigation menu"
+          >
+            <X size={18} />
+          </button>
         </div>
 
-        <button
-          type="button"
-          className="sidebar-link logout-link"
-          onClick={handleLogout}
+        <Link
+          to="/create-issue"
+          className="bf-sidebar-cta"
+          onClick={onClose}
         >
-          <span>↪</span>
-          Logout
-        </button>
-      </div>
-    </aside>
+          <Plus size={16} strokeWidth={2.5} />
+          <span>Report New Issue</span>
+        </Link>
+
+        <p className="bf-nav-section-label">WORKSPACE</p>
+
+        <nav className="bf-nav-list">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                onClick={onClose}
+                className={({ isActive }) =>
+                  isActive ? "bf-nav-link active" : "bf-nav-link"
+                }
+              >
+                <Icon size={17} strokeWidth={2} />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        <div className="bf-sidebar-footer">
+          <div className="bf-sidebar-user">
+            <div className="bf-sidebar-avatar">
+              {userName.charAt(0).toUpperCase()}
+            </div>
+            <div className="bf-sidebar-user-meta">
+              <strong title={userName}>{userName}</strong>
+              <span>{roleLabel}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="bf-sidebar-logout"
+            onClick={handleLogout}
+          >
+            <LogOut size={16} />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+    </>
   );
 }
 
