@@ -1,17 +1,23 @@
-from sqlalchemy import create_engine, inspect
+
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.db.base import Base
-from app import models
-from app.db import seed
+from backend.app.db.base import Base
+from backend.app import models
+from backend.app.db import seed
 
 
 def test_required_database_indexes():
     expected_indexes = {
         "issues": {
-            "sprint_id", "release_id", "status", "severity",
-            "priority", "assigned_to", "created_at",
+            "sprint_id",
+            "release_id",
+            "status",
+            "severity",
+            "priority",
+            "assigned_to",
+            "created_at",
         },
         "comments": {"issue_id"},
         "issue_history": {"issue_id"},
@@ -24,6 +30,7 @@ def test_required_database_indexes():
 
     for table_name, columns in expected_indexes.items():
         table = Base.metadata.tables[table_name]
+
         indexed_columns = {
             column.name
             for index in table.indexes
@@ -61,7 +68,7 @@ def test_seed_database_is_idempotent(monkeypatch):
         db = TestSessionLocal()
 
         try:
-            from app.models import User, Sprint, Release, Issue
+            from backend.app.models import User, Sprint, Release, Issue
 
             assert db.query(User).count() == 4
             assert db.query(Sprint).count() == 2
