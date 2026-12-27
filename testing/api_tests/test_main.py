@@ -24,3 +24,9 @@ def test_health_api():
 
     assert data["status"] == "healthy"
     assert "BugFlow API is running smoothly." in data["message"]
+
+
+def test_invalid_endpoint_returns_404():
+    response = client.get("/invalid")
+
+    assert response.status_code == 404
