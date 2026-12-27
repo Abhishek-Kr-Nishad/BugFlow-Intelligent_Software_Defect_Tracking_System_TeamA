@@ -1,380 +1,461 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { ArrowLeft, Lock, Paperclip, Send, Trash2, UploadCloud } from "lucide-react";
+import { useAuth } from "../context/useAuth";
+import { useToast } from "../context/useToast";
+import {
+  createIssue,
+  getProjectMembers,
+  getReleases,
+  getSprints,
+  uploadIssueAttachment,
+} from "../services/api";
 import "./CreateIssue.css";
 
 function CreateIssue() {
   const navigate = useNavigate();
+  const toast = useToast();
+  const { role, isManagerOrAdmin, activeProjectId } = useAuth();
 
-  const role = (
-    sessionStorage.getItem("bugflow_role") || "Tester"
-  ).toLowerCase();
-
-  const isAdmin = role === "admin";
+  const [members, setMembers] = useState([]);
+  const [sprints, setSprints] = useState([]);
+  const [releases, setReleases] = useState([]);
+  const [queuedFiles, setQueuedFiles] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
     title: "",
     description: "",
     steps: "",
-    severity: "Medium",
-    priority: "Medium",
+    issue_type: "bug",
+    severity: "medium",
+    priority: "medium",
+    sprint_id: "",
+    release_id: "",
+    assigned_to: "",
     module: "",
     browser: "",
     operatingSystem: "",
     device: "",
-    assignee: "",
   });
 
-  const [attachment, setAttachment] = useState(null);
+  useEffect(() => {
+    let active = true;
+    async function loadOptions() {
+      if (!activeProjectId) return;
+      const [memberList, sprintList, releaseList] = await Promise.all([
+        getProjectMembers(activeProjectId).catch(() => []),
+        getSprints(activeProjectId).catch(() => []),
+        getReleases(activeProjectId).catch(() => []),
+      ]);
+      if (!active) return;
+      setMembers(Array.isArray(memberList) ? memberList : []);
+      setSprints(Array.isArray(sprintList) ? sprintList : []);
+      setReleases(Array.isArray(releaseList) ? releaseList : []);
+    }
+    loadOptions();
+    return () => {
+      active = false;
+    };
+  }, [activeProjectId]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-
-    setFormData((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const handleFileSelect = (e) => {
+    const selected = Array.from(e.target.files || []);
+    if (selected.length === 0) return;
+    setQueuedFiles((prev) => [...prev, ...selected]);
+    e.target.value = "";
+  };
 
-    const savedIssue = {
-      ...formData,
-      assignee: isAdmin ? formData.assignee : "",
-      attachmentName: attachment ? attachment.name : "",
-      id: "BUG-" + Date.now().toString().slice(-6),
-      status: "Open",
-      createdAt: new Date().toLocaleDateString(),
+  const removeQueuedFile = (index) => {
+    setQueuedFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!activeProjectId) {
+      toast.error("Please select or create a project first.");
+      return;
+    }
+
+    setSubmitting(true);
+    const envParts = [
+      formData.module ? `Module: ${formData.module}` : "",
+      formData.browser ? `Browser: ${formData.browser}` : "",
+      formData.operatingSystem ? `OS: ${formData.operatingSystem}` : "",
+      formData.device ? `Device: ${formData.device}` : "",
+    ].filter(Boolean);
+
+    const fullDescription = [
+      formData.description.trim(),
+      formData.steps.trim() ? `\nSteps to Reproduce:\n${formData.steps.trim()}` : "",
+      envParts.length > 0 ? `\nEnvironment: ${envParts.join(" | ")}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const payload = {
+      title: formData.title.trim(),
+      description: fullDescription || null,
+      issue_type: formData.issue_type,
+      severity: formData.severity,
+      priority: formData.priority,
+      status: "open",
+      sprint_id: formData.sprint_id || null,
+      release_id: formData.release_id || null,
+      assigned_to:
+        isManagerOrAdmin && formData.assigned_to ? formData.assigned_to : null,
     };
 
-    const existingIssues = JSON.parse(
-      localStorage.getItem("bugflow_issues") || "[]"
-    );
+    try {
+      const created = await createIssue(activeProjectId, payload);
+      let failedUploads = 0;
 
-    localStorage.setItem(
-      "bugflow_issues",
-      JSON.stringify([...existingIssues, savedIssue])
-    );
+      for (const file of queuedFiles) {
+        try {
+          await uploadIssueAttachment(created.issue_id, file);
+        } catch {
+          failedUploads += 1;
+        }
+      }
 
-    alert("Issue created successfully!");
-    navigate("/issues");
+      if (failedUploads > 0) {
+        toast.info(
+          `Issue created, but ${failedUploads} attachment(s) failed validation.`
+        );
+      } else {
+        toast.success("Issue reported successfully.");
+      }
+      navigate(`/issues/${created.issue_id}`);
+    } catch (err) {
+      toast.error(err.message || "Failed to create issue.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <div className="create-issue-content">
-
-      {/* Page Heading */}
-      <div className="create-issue-heading">
-        <div className="create-heading-info">
-          <Link to="/issues" className="create-back-link">
-            ← Back to Issues
-          </Link>
-
-          <h1>Create New Issue</h1>
-
-          <p>
-            Report a bug or issue in your project.
-          </p>
-        </div>
-
-        <div className="create-heading-illustration" aria-hidden="true">
-          <span>🐞</span>
-          <span className="illustration-alert">!</span>
-        </div>
+    <div>
+      <div className="bf-page-toolbar">
+        <Link to="/issues" className="bf-btn bf-btn-sm bf-btn-secondary">
+          <ArrowLeft size={14} />
+          <span>Back to Issues</span>
+        </Link>
       </div>
 
-      <form
-        className="create-issue-form"
-        onSubmit={handleSubmit}
-      >
-
-        <div className="create-issue-grid">
-
-          {/* LEFT: Issue Information */}
-          <section className="form-section issue-information-card">
-
-            <div className="form-section-heading">
-              <span className="form-section-icon">ⓘ</span>
+      <form onSubmit={handleSubmit} className="bf-create-layout">
+        <div className="bf-create-stack">
+          <section className="bf-card">
+            <div className="bf-card-header">
               <div>
-                <h2>Issue Information</h2>
-                <p>Provide the basic details of the reported bug.</p>
+                <h2 className="bf-card-title">Defect Details</h2>
+                <p className="bf-card-subtitle">
+                  Provide a clear summary, reproduction steps, and environment context.
+                </p>
               </div>
             </div>
+            <div className="bf-card-body bf-create-stack">
+              <div className="bf-field">
+                <label className="bf-label" htmlFor="issue-title">
+                  Title *
+                </label>
+                <input
+                  id="issue-title"
+                  name="title"
+                  type="text"
+                  className="bf-input"
+                  placeholder="e.g. Login token expires prematurely on browser refresh"
+                  minLength={3}
+                  value={formData.title}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
 
-            <div className="form-group">
-              <label htmlFor="title">
-                Issue Title <span>*</span>
-              </label>
-              <input
-                id="title"
-                name="title"
-                type="text"
-                placeholder="Enter a short, descriptive title..."
-                value={formData.title}
-                onChange={handleChange}
-                required
-              />
+              <div className="bf-field">
+                <label className="bf-label" htmlFor="issue-desc">
+                  Description
+                </label>
+                <textarea
+                  id="issue-desc"
+                  name="description"
+                  className="bf-textarea"
+                  placeholder="Describe expected vs. actual behavior..."
+                  value={formData.description}
+                  onChange={handleChange}
+                />
+              </div>
+
+              <div className="bf-field">
+                <label className="bf-label" htmlFor="issue-steps">
+                  Steps to Reproduce
+                </label>
+                <textarea
+                  id="issue-steps"
+                  name="steps"
+                  className="bf-textarea"
+                  placeholder="1. Navigate to...&#10;2. Click...&#10;3. Observe error..."
+                  value={formData.steps}
+                  onChange={handleChange}
+                />
+              </div>
             </div>
-
-            <div className="form-group">
-              <label htmlFor="description">
-                Description <span>*</span>
-              </label>
-              <textarea
-                id="description"
-                name="description"
-                placeholder="Describe the issue in detail..."
-                rows="5"
-                maxLength={1000}
-                value={formData.description}
-                onChange={handleChange}
-                required
-              />
-              <span className="field-counter">
-                {formData.description.length} / 1000
-              </span>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="steps">
-                Steps to Reproduce <span>*</span>
-              </label>
-              <textarea
-                id="steps"
-                name="steps"
-                placeholder={"1. Go to the application\n2. Perform the steps\n3. Observe the issue..."}
-                rows="4"
-                maxLength={500}
-                value={formData.steps}
-                onChange={handleChange}
-                required
-              />
-              <span className="field-counter">
-                {formData.steps.length} / 500
-              </span>
-            </div>
-
           </section>
 
-          {/* RIGHT: Bug Classification */}
-          <section className="form-section classification-card">
-
-            <div className="form-section-heading">
-              <span className="form-section-icon">◆</span>
-              <div>
-                <h2>Bug Classification</h2>
-                <p>Classify the impact and location of this issue.</p>
-              </div>
+          <section className="bf-card">
+            <div className="bf-card-header">
+              <h3 className="bf-card-title">Environment &amp; Attachments</h3>
             </div>
-
-            <div className="form-row">
-
-              <div className="form-group">
-                <label htmlFor="severity">
-                  Severity <span>*</span>
-                </label>
-                <select
-                  id="severity"
-                  name="severity"
-                  value={formData.severity}
-                  onChange={handleChange}
-                >
-                  <option>Low</option>
-                  <option>Medium</option>
-                  <option>High</option>
-                  <option>Critical</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="priority">
-                  Priority <span>*</span>
-                </label>
-                <select
-                  id="priority"
-                  name="priority"
-                  value={formData.priority}
-                  onChange={handleChange}
-                >
-                  <option>Low</option>
-                  <option>Medium</option>
-                  <option>High</option>
-                  <option>Urgent</option>
-                </select>
-              </div>
-
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="module">
-                Affected Module <span>*</span>
-              </label>
-              <input
-                id="module"
-                name="module"
-                type="text"
-                placeholder="Example: Authentication, Dashboard"
-                value={formData.module}
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-          </section>
-
-          {/* LEFT: Admin Assignment */}
-          {isAdmin && (
-            <section className="form-section assignment-card">
-
-              <div className="form-section-heading">
-                <span className="form-section-icon">♙</span>
-                <div>
-                  <h2>Assignment</h2>
-                  <p>Assign this issue to a developer.</p>
+            <div className="bf-card-body bf-create-stack">
+              <div className="bf-env-grid">
+                <div className="bf-field">
+                  <label className="bf-label" htmlFor="env-module">
+                    Affected Module
+                  </label>
+                  <input
+                    id="env-module"
+                    name="module"
+                    type="text"
+                    className="bf-input"
+                    placeholder="e.g. Auth / Dashboard"
+                    value={formData.module}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div className="bf-field">
+                  <label className="bf-label" htmlFor="env-browser">
+                    Browser
+                  </label>
+                  <input
+                    id="env-browser"
+                    name="browser"
+                    type="text"
+                    className="bf-input"
+                    placeholder="e.g. Chrome 131"
+                    value={formData.browser}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div className="bf-field">
+                  <label className="bf-label" htmlFor="env-os">
+                    Operating System
+                  </label>
+                  <input
+                    id="env-os"
+                    name="operatingSystem"
+                    type="text"
+                    className="bf-input"
+                    placeholder="e.g. Windows 11 / Ubuntu"
+                    value={formData.operatingSystem}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div className="bf-field">
+                  <label className="bf-label" htmlFor="env-device">
+                    Device / Viewport
+                  </label>
+                  <input
+                    id="env-device"
+                    name="device"
+                    type="text"
+                    className="bf-input"
+                    placeholder="e.g. Desktop 1440px"
+                    value={formData.device}
+                    onChange={handleChange}
+                  />
                 </div>
               </div>
 
-              <div className="form-group">
-                <label htmlFor="assignee">
-                  Assign Developer
-                </label>
-                <input
-                  id="assignee"
-                  name="assignee"
-                  type="text"
-                  placeholder="Enter developer name"
-                  value={formData.assignee}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <p className="assignment-note">
-                ⓘ Only Admin can assign a developer.
-              </p>
-
-            </section>
-          )}
-
-          {/* RIGHT: Environment */}
-          <section className="form-section environment-card">
-
-            <div className="form-section-heading">
-              <span className="form-section-icon">▣</span>
               <div>
-                <h2>Environment</h2>
-                <p>Tell us where the issue occurred.</p>
-              </div>
-            </div>
-
-            <div className="environment-fields">
-
-              <div className="form-group">
-                <label htmlFor="browser">Browser</label>
-                <input
-                  id="browser"
-                  name="browser"
-                  type="text"
-                  placeholder="Example: Chrome"
-                  value={formData.browser}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="operatingSystem">
-                  Operating System
+                <label className="bf-dropzone">
+                  <UploadCloud size={22} color="var(--primary)" />
+                  <strong style={{ fontSize: "13.5px" }}>
+                    Attach screenshots, logs, or PDFs
+                  </strong>
+                  <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                    PNG, JPG, PDF, LOG, TXT, CSV, JSON, ZIP (max 5 MB each)
+                  </span>
+                  <input
+                    type="file"
+                    multiple
+                    onChange={handleFileSelect}
+                    style={{ display: "none" }}
+                  />
                 </label>
-                <input
-                  id="operatingSystem"
-                  name="operatingSystem"
-                  type="text"
-                  placeholder="Example: Windows 11"
-                  value={formData.operatingSystem}
-                  onChange={handleChange}
-                />
-              </div>
 
-              <div className="form-group">
-                <label htmlFor="device">Device</label>
-                <input
-                  id="device"
-                  name="device"
-                  type="text"
-                  placeholder="Example: Desktop"
-                  value={formData.device}
-                  onChange={handleChange}
-                />
+                {queuedFiles.length > 0 && (
+                  <div className="bf-queued-files">
+                    {queuedFiles.map((file, index) => (
+                      <div key={`${file.name}-${index}`} className="bf-queued-file">
+                        <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <Paperclip size={14} color="var(--primary)" />
+                          <span>{file.name}</span>
+                          <small style={{ color: "var(--text-muted)" }}>
+                            ({Math.max(1, Math.round(file.size / 1024))} KB)
+                          </small>
+                        </span>
+                        <button
+                          type="button"
+                          className="bf-btn bf-btn-sm bf-btn-ghost"
+                          onClick={() => removeQueuedFile(index)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-
             </div>
-
           </section>
+        </div>
 
-          {/* RIGHT: Attachments */}
-          <section className="form-section attachments-card">
-
-            <div className="form-section-heading">
-              <span className="form-section-icon">⌕</span>
-              <div>
-                <h2>
-                  Attachments <span className="optional-label">(Optional)</span>
-                </h2>
-                <p>Attach a screenshot of the reported bug.</p>
-              </div>
+        <aside className="bf-card bf-sticky-aside">
+          <div className="bf-card-header">
+            <h3 className="bf-card-title">Classification &amp; Routing</h3>
+          </div>
+          <div className="bf-card-body bf-create-stack">
+            <div className="bf-field">
+              <label className="bf-label" htmlFor="meta-type">
+                Issue Type
+              </label>
+              <select
+                id="meta-type"
+                name="issue_type"
+                className="bf-select"
+                value={formData.issue_type}
+                onChange={handleChange}
+              >
+                <option value="bug">Bug</option>
+                <option value="feature_request">Feature Request</option>
+                <option value="enhancement">Enhancement</option>
+                <option value="technical_debt">Technical Debt</option>
+              </select>
             </div>
 
-            <label
-              htmlFor="attachment"
-              className="upload-area"
+            <div className="bf-field">
+              <label className="bf-label" htmlFor="meta-severity">
+                Severity
+              </label>
+              <select
+                id="meta-severity"
+                name="severity"
+                className="bf-select"
+                value={formData.severity}
+                onChange={handleChange}
+              >
+                <option value="critical">Critical</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </div>
+
+            <div className="bf-field">
+              <label className="bf-label" htmlFor="meta-priority">
+                Priority
+              </label>
+              <select
+                id="meta-priority"
+                name="priority"
+                className="bf-select"
+                value={formData.priority}
+                onChange={handleChange}
+              >
+                <option value="urgent">Urgent</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </div>
+
+            <div className="bf-field">
+              <label className="bf-label" htmlFor="meta-sprint">
+                Target Sprint
+              </label>
+              <select
+                id="meta-sprint"
+                name="sprint_id"
+                className="bf-select"
+                value={formData.sprint_id}
+                onChange={handleChange}
+              >
+                <option value="">Backlog (No Sprint)</option>
+                {sprints.map((s) => (
+                  <option key={s.sprint_id} value={s.sprint_id}>
+                    {s.sprint_name} ({s.status})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="bf-field">
+              <label className="bf-label" htmlFor="meta-release">
+                Target Release
+              </label>
+              <select
+                id="meta-release"
+                name="release_id"
+                className="bf-select"
+                value={formData.release_id}
+                onChange={handleChange}
+              >
+                <option value="">Unscheduled Release</option>
+                {releases.map((r) => (
+                  <option key={r.release_id} value={r.release_id}>
+                    v{r.version_number}
+                    {r.release_name ? ` — ${r.release_name}` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="bf-field">
+              <label className="bf-label" htmlFor="meta-assignee">
+                <span>Assignee</span>
+                {!isManagerOrAdmin && (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "var(--text-muted)", fontSize: "11px" }}>
+                    <Lock size={12} /> Admin / PM only
+                  </span>
+                )}
+              </label>
+              <select
+                id="meta-assignee"
+                name="assigned_to"
+                className="bf-select"
+                value={formData.assigned_to}
+                onChange={handleChange}
+                disabled={!isManagerOrAdmin}
+              >
+                <option value="">Unassigned</option>
+                {members.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {m.name} ({m.role})
+                  </option>
+                ))}
+              </select>
+              {!isManagerOrAdmin && (
+                <small style={{ fontSize: "11.5px", color: "var(--text-muted)" }}>
+                  Role &quot;{role}&quot; submits to triage; an Admin or PM assigns ownership.
+                </small>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              className="bf-btn bf-btn-primary"
+              style={{ width: "100%", height: "42px", marginTop: "4px" }}
+              disabled={submitting || !activeProjectId}
             >
-              <span className="upload-icon">☁</span>
-              <strong>Click to upload</strong>
-              <span>PNG, JPG, JPEG image files</span>
-              <input
-                id="attachment"
-                type="file"
-                accept="image/png,image/jpeg"
-                onChange={(e) =>
-                  setAttachment(e.target.files?.[0] || null)
-                }
-              />
-            </label>
-
-            {attachment && (
-              <p className="attachment-selected">
-                Selected: {attachment.name}
-              </p>
-            )}
-
-          </section>
-
-        </div>
-
-        {/* Bottom Actions */}
-        <div className="form-actions">
-
-          <button
-            type="button"
-            className="cancel-button"
-            onClick={() => navigate("/issues")}
-          >
-            ✕ &nbsp; Cancel
-          </button>
-
-          <button
-            type="submit"
-            className="submit-issue-button"
-          >
-            ➤ &nbsp; Create Issue
-          </button>
-
-        </div>
-
-        <p className="create-issue-demo-note">
-          Demo mode: Issue data is currently saved in browser LocalStorage.
-        </p>
-
+              <Send size={15} />
+              <span>{submitting ? "Submitting..." : "Submit Issue"}</span>
+            </button>
+          </div>
+        </aside>
       </form>
     </div>
   );
