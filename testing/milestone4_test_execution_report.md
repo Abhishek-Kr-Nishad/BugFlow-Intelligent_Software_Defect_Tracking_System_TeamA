@@ -1,28 +1,162 @@
-# BugFlow – Milestone 4 Full-Stack Test Execution Report
 
-## Summary
-Milestone 4 integrates the complete FastAPI backend (`34` OpenAPI routes across `10` domain routers), 12-table PostgreSQL schema with Alembic migrations, redesigned React 19 + Vite SaaS frontend, analytics engine & CSV reporting, Docker Compose containerization, and multi-job GitHub Actions CI/CD.
+# BugFlow - Milestone 4 Final QA Execution Report
 
-## Verified Automated Results
+## 1. Overview
 
-### 1. Backend & Analytics Test Suite (`pytest`)
-- **Command:** `.\backend\venv\Scripts\python.exe -m pytest -v`
-- **Result:** **32 passed, 0 failed**, 1 non-blocking Starlette `httpx` deprecation warning (`24.21s`)
-- **Coverage:**
-  - `backend/tests/test_api_auth_core.py` (`4` passed): App health/docs, registration/login/me, RBAC projects & memberships, issue lifecycle/comments/history/summary.
-  - `backend/tests/test_notifications_api.py` (`1` passed): Assignment notification auto-triggers, unread counts, read/read-all, per-user isolation.
-  - `backend/tests/test_attachments_api.py` (`1` passed): File upload sanitization, extension & 5 MB size validation, authenticated download, RBAC delete.
-  - `backend/tests/test_ai_triage_api.py` (`1` passed): Hybrid domain + same-project historical resolution similarity triage, `/latest`, and audit-logged `/apply`.
-  - `backend/tests/test_releases_and_sprint_linking.py` (`4` passed): Releases CRUD & duplicate version `409`, issue `sprint_id`/`release_id` linking & filters, cross-project rejection, sprint summary completion %.
-  - `backend/tests/test_sprints_resolutions_analytics.py` (`4` passed): Sprint CRUD & date/RBAC validation, resolution creation & Admin/PM verification, analytics JSON & CSV streaming export.
-  - `testing/analytics_tests/test_metrics.py` (`14` passed): Defect metrics, severity/priority breakdowns, average fix time, resolution hours, daily trends, edge cases, and CSV generation.
-  - `testing/api_tests/test_main.py` (`3` passed): Root `/`, `/health`, and `404` handling on `/invalid`.
+Milestone 4 final QA covers performance benchmarking, security validation, role-based access control (RBAC), project isolation, analytics functionality and automated regression testing.
 
-### 2. Frontend Lint & Production Build
-- **Commands:** `npm --prefix frontend run lint` and `npm --prefix frontend run build`
-- **Result:** ESLint passed with **0 errors / 0 warnings**; Vite transformed `2878` modules and built `dist/` cleanly in `1.75s`.
+Testing was performed using Pytest, FastAPI TestClient and isolated SQLite in-memory databases.
 
-### 3. Containerization & Full-Stack CI (`PR #23`)
-- **Local Config Check:** `docker compose config --quiet` exited `0`.
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** Verified `Backend & Analytics Tests`, `Frontend Lint & Build`, and `Docker Compose & Image Build` all passed.
-- **Note:** Automated backend integration tests use isolated in-memory SQLite sessions via FastAPI dependency overrides; Docker Desktop daemon was not running locally during validation, so container image builds were verified in GitHub Actions CI.
+## 2. Performance and Scalability Benchmark
+
+**Test file:** `testing/api_tests/test_performance_benchmark.py`
+
+A total of 500 issues were inserted directly into an isolated SQLite test database, with linked sprint, release and resolution records.
+
+### Tested endpoints and observed timings
+
+| Endpoint | Response time |
+|---|---:|
+| GET /api/v1/projects/{project_id}/issues | 44.79 ms |
+| GET /api/v1/projects/{project_id}/issues/summary | 9.44 ms |
+| GET /api/v1/projects/{project_id}/analytics | 46.45 ms |
+| GET /api/v1/projects/{project_id}/analytics/export.csv | 17.96 ms |
+
+### Verified results
+
+- 500 issues successfully retrieved.
+- Issue summary reported total_issues = 500.
+- Analytics reported total_issues = 500.
+- CSV export returned a successful CSV response.
+- All four endpoint timings were below the configured 5000 ms threshold.
+
+**Result:** 1 passed, 0 failed.
+
+## 3. Security and RBAC Edge-Case Testing
+
+**Test file:** `testing/api_tests/test_security_edge_cases.py`
+
+### Authentication validation
+
+- Invalid Bearer token rejection.
+- Malformed JWT rejection.
+- Tampered token rejection.
+- Empty Bearer token rejection.
+- Missing authentication rejection.
+
+### Cross-project membership isolation
+
+- Issue listing and issue summary.
+- Project analytics and CSV export.
+- Sprint and release listing.
+- Attachment listing.
+- AI recommendation listing.
+
+Unauthorized cross-project requests were verified to return HTTP 403.
+
+### Role-based access control
+
+- Tester and developer restrictions on project creation.
+- Tester and developer restrictions on member management.
+- Tester and developer restrictions on issue assignment.
+- Tester and developer restrictions on sprint and release creation.
+- Tester and developer restrictions on resolution verification.
+
+Unauthorized operations were verified to return HTTP 403.
+
+### Password hash protection
+
+Verified that password hashes are not exposed in:
+- Registration responses.
+- Authenticated user profile responses.
+- User listing responses.
+- Project member listing responses.
+
+**Result:** 12 passed, 0 failed.
+
+## 4. Analytics Documentation
+
+Updated `analytics/quality_metrics.md` to document implemented metrics:
+
+- Total, open, in-progress, resolved and closed defects.
+- Defect resolution rate.
+- average_fix_time_days.
+- average_resolution_hours.
+- daily_trends.
+- Severity-wise distribution.
+- Priority-wise distribution.
+- sprint_breakdown.
+- release_breakdown.
+- CSV analytics export.
+
+## 5. Full Automated Test Execution
+
+**Command:**
+
+`python -m pytest -v`
+
+**Final verified result:**
+
+- Total tests collected: 45
+- Passed: 45
+- Failed: 0
+- Warnings: 1
+- Execution time: 25.42 seconds
+
+### Test suite breakdown
+
+| Test suite | Passed |
+|---|---:|
+| Backend API tests | 15 |
+| Analytics tests | 14 |
+| Existing API tests | 3 |
+| Performance benchmark | 1 |
+| Security and RBAC tests | 12 |
+| **Total** | **45** |
+
+All 45 tests passed in the complete local test execution.
+
+## 6. Test Environment
+
+- Operating system: Windows
+- Python: 3.14.3
+- Pytest: 9.2.0
+- FastAPI TestClient
+- SQLAlchemy
+- SQLite in-memory test database
+
+The new performance and security tests use isolated databases and FastAPI dependency overrides.
+
+## 7. Warnings and Limitations
+
+One non-blocking Starlette deprecation warning was observed concerning the use of httpx with Starlette TestClient.
+
+The warning did not affect test execution or results.
+
+The following activities have not yet been verified for this final branch:
+
+- Manual frontend browser acceptance testing.
+- Final Docker Compose and image-build validation.
+- GitHub Actions CI execution for the final pull request.
+
+No manual UI acceptance results are claimed.
+
+## 8. Final QA Status
+
+| Activity | Status |
+|---|---|
+| Performance benchmark | PASSED |
+| Security and RBAC tests | PASSED |
+| Analytics documentation | UPDATED |
+| Full Pytest suite | 45 PASSED |
+| Manual frontend UAT | Not performed |
+| Final GitHub Actions CI | Pending |
+| Pull request submission | Pending |
+
+## 9. Conclusion
+
+The BugFlow Milestone 4 final automated QA execution completed successfully.
+
+All 45 collected Pytest cases passed with zero failures. The performance benchmark verified four project-level endpoints using 500 seeded issues, while the security suite validated authentication, project isolation, RBAC enforcement and password hash protection.
+
+The final branch remains subject to GitHub Actions CI verification and pull request review before submission is considered complete.
