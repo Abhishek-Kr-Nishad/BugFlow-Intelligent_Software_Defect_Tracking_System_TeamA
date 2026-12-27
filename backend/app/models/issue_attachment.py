@@ -19,6 +19,7 @@ class IssueAttachment(Base):
         Uuid(as_uuid=True),
         ForeignKey("issues.issue_id", ondelete="CASCADE"),
         nullable=False,
+        index=True,
     )
     uploaded_by: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.user_id"), nullable=False
