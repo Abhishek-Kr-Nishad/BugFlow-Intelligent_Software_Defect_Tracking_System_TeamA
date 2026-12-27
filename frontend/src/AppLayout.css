@@ -1,0 +1,31 @@
+.bf-app-shell {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  background: var(--bg-app);
+}
+
+.bf-app-main-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bf-app-content {
+  flex: 1;
+  padding: 24px 28px 40px;
+  min-width: 0;
+}
+
+.bf-app-container {
+  width: 100%;
+  max-width: 1420px;
+  margin: 0 auto;
+}
+
+@media (max-width: 900px) {
+  .bf-app-content {
+    padding: 18px 16px 32px;
+  }
+}
