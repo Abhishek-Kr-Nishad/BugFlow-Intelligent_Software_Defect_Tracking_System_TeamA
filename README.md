@@ -116,6 +116,28 @@ Frontend runs at `http://localhost:5173`.
 
 ---
 
+## Running with Docker Compose (Recommended)
+
+Ensure Docker Desktop is running, optionally copy `.env.example` to `.env`, and launch PostgreSQL 18, FastAPI (with automatic `alembic upgrade head`), and the React + Nginx frontend in one command:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build -d
+```
+
+Seed demo users (`admin@bugflow.com`, `pm@bugflow.com`, `dev@bugflow.com`, `user@bugflow.com`, password `BugFlow@123`), sample sprints, releases, and defects cleanly:
+
+```powershell
+docker compose exec backend python -m app.db.seed
+```
+
+Access:
+- **Frontend App:** `http://localhost:5173`
+- **Backend API & Swagger Docs:** `http://localhost:8000/docs`
+- **Database Health:** `http://localhost:8000/health/db`
+
+---
+
 ## Running Tests
 
 From the repository root:
