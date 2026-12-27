@@ -16,9 +16,10 @@ class Sprint(Base):
         Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     project_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True),
-        ForeignKey("projects.project_id", ondelete="CASCADE"),
-        nullable=False,
+    Uuid(as_uuid=True),
+    ForeignKey("projects.project_id", ondelete="CASCADE"),
+    nullable=False,
+    index=True,
     )
     sprint_name: Mapped[str] = mapped_column(String(100), nullable=False)
     goal: Mapped[str | None] = mapped_column(Text, nullable=True)

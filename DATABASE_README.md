@@ -2,6 +2,7 @@
 
 ## Overview
 BugFlow is an Intelligent Software Defect Tracking System with Resolution Assistance.
+
 The database uses PostgreSQL, SQLAlchemy ORM, and Alembic.
 
 ## Technology Stack
@@ -34,33 +35,84 @@ Refer to `er.png` for the Entity Relationship Diagram.
 
 ## Database Setup
 1. Install PostgreSQL.
-2. Create the database configured in `.env`.
-3. Install dependencies using `pip install -r backend/requirements.txt`.
+2. Create a database named `bugflow`.
+3. Configure database credentials in `.env`.
+4. Install dependencies using `pip install -r backend/requirements.txt`.
 
 ## SQL Files
-- `schema.sql` defines the 12 database tables.
+- `backend/schema.sql` contains database index definitions.
 - `seed.sql` contains sample data.
 - `er.png` shows the database relationships.
-
-For a fresh database, execute the SQL files in order:
-- `psql -U postgres -d bugflow_db -f schema.sql`
-- `psql -U postgres -d bugflow_db -f seed.sql`
-
-Replace `bugflow_db` if your configured database has a different name.
 
 ## Alembic Migrations
 Migration files are located in `backend/alembic/versions/`.
 
-View migration history:
-`python -m alembic history`
+The database performance migration adds indexes to frequently queried columns in:
+- issues
+- comments
+- issue_history
+- notifications
+- sprints
+- releases
+- issue_attachments
+- ai_recommendations
 
-View current revision:
-`python -m alembic current`
+The migration revision is `m4_db_performance_indexes`, with parent revision `a925e4a4f059`.
 
-Do not apply migrations to an existing database without checking its schema and revision first.
+Run migrations from the backend directory:
+
+```bash
+python -m alembic upgrade head
+```
+
+To view migration history:
+
+```bash
+python -m alembic history
+```
+
+To view the current revision:
+
+```bash
+python -m alembic current
+```
+
+To roll back one migration:
+
+```bash
+python -m alembic downgrade -1
+```
+
+## Demo Seed Data
+
+Run the seed script from the backend directory:
+
+```bash
+python -m app.db.seed
+```
+
+When using Docker:
+
+```bash
+docker compose exec backend python -m app.db.seed
+```
+
+### Demo Login Credentials
+
+All four demo accounts use the password `BugFlow@123`.
+
+| Role | Email |
+|---|---|
+| Admin | admin@bugflow.com |
+| Project Manager | pm@bugflow.com |
+| Developer | dev@bugflow.com |
+| User | user@bugflow.com |
+
+The seed script creates demo users, sprints, releases and issues. It should be safe to run multiple times.
 
 ## Important Notes
 - Keep credentials in `.env`.
 - Never commit `.env`.
 - Keep SQL scripts and SQLAlchemy models synchronized.
 - Use sample seed data for development and demonstration.
+- Apply Alembic migrations to keep the database schema up to date.
